@@ -9,7 +9,7 @@ import random
 from typing import List
 
 
-def count_conflicts(state: List[int]) -> int:
+def count_conflicts(state: List[int], row_weight: int = 1, diag_weight: int = 1,diagonal_distance: bool = False) -> int:
     """
     Count the number of attacking queen pairs in the given state.
     
@@ -19,6 +19,9 @@ def count_conflicts(state: List[int]) -> int:
     
     Args:
         state: List where state[col] = row (queen position in each column)
+        row_weight: Weight for row conflicts
+        diag_weight: Weight for diagonal conflicts
+        diagonal_distance: Whether to use diagonal distance for diagonal conflicts
         
     Returns:
         Number of attacking queen pairs
@@ -29,10 +32,13 @@ def count_conflicts(state: List[int]) -> int:
         for j in range(i + 1, n):
             # Same row conflict
             if state[i] == state[j]:
-                conflicts += 1
+                conflicts += row_weight
             # Diagonal conflict: difference in rows equals difference in columns
-            elif abs(state[i] - state[j]) == abs(i - j):
-                conflicts += 1
+            if abs(state[i] - state[j]) == abs(i - j):
+                if diagonal_distance:
+                    conflicts += diag_weight * abs(state[i] - state[j])
+                else:
+                    conflicts += diag_weight
     return conflicts
 
 
