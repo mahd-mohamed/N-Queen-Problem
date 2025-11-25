@@ -1,74 +1,103 @@
-# algorithms/cultural.py
+# algorithms/cultural_improved.py
 """
 Improved Cultural Algorithm for N-Queens Problem.
+- belief values kept as floats
+- weighted sampling for cultural influence
+- fitness caching
+- situational memory + random immigrants
 """
 
 import random
 import time
-from typing import Optional, List, Callable, Dict
+from typing import Optional, List, Callable, Dict, Tuple
 from utils.helpers import count_conflicts, random_state
 
+def weighted_choice_from_dict(d: Dict[int, float]) -> int:
+    items = list(d.items())
+    total = sum(w for _, w in items)
+    if total <= 0:
+        return random.choice([k for k,_ in items])
+    r = random.random() * total
+    upto = 0.0
+    for k, w in items:
+        upto += w
+        if r <= upto:
+            return k
+    return items[-1][0]
 
 def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
                    delay: float = 0.0, pop_size: Optional[int] = None,
                    generations: Optional[int] = None) -> Optional[List[int]]:
-    # Adaptive parameter settings
     if pop_size is None:
         pop_size = max(50, min(200, n * 20))
     if generations is None:
         generations = max(1000, min(10000, n * 1000))
 
     population = [random_state(n) for _ in range(pop_size)]
+    # fitness cache: list of tuples (solution, fitness)
+    fitness_cache: List[Tuple[List[int], int]] = [(ind, count_conflicts(ind)) for ind in population]
 
     if visualize_callback:
-        initial_best = min(population, key=lambda s: count_conflicts(s))
-        visualize_callback(initial_best, action=None)
+        best, best_conf = min(fitness_cache, key=lambda x: x[1])
+        visualize_callback(best, action=None)
         if delay:
             time.sleep(delay)
 
-    # belief[col][row] = number of times row appeared in column col among the best individuals
-    belief: List[Dict[int, int]] = [dict() for _ in range(n)]
+    # belief[col] : map row -> float score
+    belief: List[Dict[int, float]] = [dict() for _ in range(n)]
+    situational_memory: List[List[int]] = []  # store some best examples
+    random_immigrant_rate = 0.05  # fraction of new population replaced by random individuals
 
-    # -------------------- Update belief space --------------------
-    def update_belief_space(population: List[List[int]], decay_factor: float = 0.95) -> None:
-        # Gradually decrease old beliefs (decay over generations)
+    def update_belief_space(fitness_cache: List[Tuple[List[int], int]],
+                            decay_factor: float = 0.97,
+                            top_fraction: float = 0.2) -> None:
+        # decay (keep floats)
         for col in range(n):
             for row in list(belief[col].keys()):
-                belief[col][row] = int(belief[col][row] * decay_factor)
-                if belief[col][row] <= 0:
+                belief[col][row] *= decay_factor
+                if belief[col][row] < 1e-6:
                     del belief[col][row]
 
-        ranked = sorted(population, key=lambda s: count_conflicts(s))
-        top_k = max(1, pop_size // 5)
-        for individual in ranked[:top_k]:
+        # rank by fitness (lower is better)
+        ranked = sorted(fitness_cache, key=lambda x: x[1])
+        top_k = max(1, int(len(ranked) * top_fraction))
+        for individual, _ in ranked[:top_k]:
             for col, row in enumerate(individual):
-                belief[col][row] = belief[col].get(row, 0) + 2  # Slightly increase influence for strong patterns
+                belief[col][row] = belief[col].get(row, 0.0) + 1.0
 
-    # -------------------- Cultural influence --------------------
+        # update situational memory (keep best few unique)
+        for individual, _ in ranked[:max(1, top_k)]:
+            if individual not in situational_memory:
+                situational_memory.append(individual.copy())
+        # keep memory small
+        if len(situational_memory) > 10:
+            situational_memory[:] = situational_memory[:10]
+
     def apply_cultural_influence(individual: List[int]) -> List[int]:
         influenced = individual.copy()
+        # For each column, sample a row from belief with probability proportional to belief weight,
+        # else leave as-is. This preserves diversity.
         for col in range(n):
             if belief[col]:
-                preferred_row = max(belief[col].items(), key=lambda kv: kv[1])[0]
-                freq = max(belief[col].values())
-                influence_prob = min(0.8, 0.4 + (freq / (pop_size / 3)))
-                if random.random() < influence_prob:
-                    influenced[col] = preferred_row
+                # compute influence probability proportional to max weight normalized
+                max_w = max(belief[col].values())
+                norm_prob = 0.2 + (max_w / (1 + max_w)) * 0.6  # in (0.2, 0.8)
+                if random.random() < norm_prob:
+                    # pick a row weighted by belief counts
+                    chosen_row = weighted_choice_from_dict(belief[col])
+                    influenced[col] = chosen_row
         return influenced
 
-    # -------------------- Tournament selection --------------------
-    def tournament_select():
-        size = 3
-        competitors = random.sample(population, size)
-        return min(competitors, key=lambda s: count_conflicts(s))
+    def tournament_select(pop: List[Tuple[List[int], int]], k: int = 3):
+        competitors = random.sample(pop, k)
+        return min(competitors, key=lambda x: x[1])[0]
 
-    # -------------------- Start of the algorithm --------------------
-    update_belief_space(population)
+    update_belief_space(fitness_cache)
+
     previous_best = None
-
     for generation in range(generations):
-        best = min(population, key=lambda s: count_conflicts(s))
-        best_conf = count_conflicts(best)
+        # get best via fitness_cache
+        best, best_conf = min(fitness_cache, key=lambda x: x[1])
 
         if visualize_callback:
             if previous_best is None or best != previous_best:
@@ -76,38 +105,52 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
                 if delay:
                     time.sleep(delay)
 
-        # Check for solution
         if best_conf == 0:
             if visualize_callback:
                 visualize_callback(best, action="place_confirm")
             return best
 
-        new_population = [best.copy()]  # Elitism – keep the best solution
+        new_population: List[List[int]] = []
+        # elitism: keep best one
+        new_population.append(best.copy())
+
+        # optionally insert one situational template occasionally
+        if situational_memory and random.random() < 0.1:
+            new_population.append(random.choice(situational_memory).copy())
 
         while len(new_population) < pop_size:
-            p1 = tournament_select()
-            p2 = tournament_select()
+            p1 = tournament_select(fitness_cache)
+            p2 = tournament_select(fitness_cache)
             point = random.randint(1, n - 1)
             child = p1[:point] + p2[point:]
-
-            # Apply cultural influence
+            # cultural influence (probabilistic)
             child = apply_cultural_influence(child)
 
-            # Enhanced mutation
-            mutation_rate = 0.25 if best_conf > n // 2 else 0.1
+            # mutation with small guaranteed floor
+            mutation_rate = 0.25 if best_conf > n // 2 else 0.08
             if random.random() < mutation_rate:
                 col = random.randint(0, n - 1)
                 child[col] = random.randint(0, n - 1)
 
             new_population.append(child)
 
-        population = new_population
-        update_belief_space(population)
+        # random immigrants to keep diversity
+        num_immigrants = max(1, int(pop_size * random_immigrant_rate))
+        for i in range(num_immigrants):
+            new_population[-1 - i] = random_state(n)
+
+        # rebuild fitness_cache
+        fitness_cache = [(ind, count_conflicts(ind)) for ind in new_population]
+
+        # update belief & situational memory
+        update_belief_space(fitness_cache)
+
+        population = [ind for ind, _ in fitness_cache]
         previous_best = best
 
-    # Final check after all generations
-    best = min(population, key=lambda s: count_conflicts(s))
-    if count_conflicts(best) == 0:
+    # final check
+    best, best_conf = min(fitness_cache, key=lambda x: x[1])
+    if best_conf == 0:
         if visualize_callback:
             visualize_callback(best, action="place_confirm")
         return best

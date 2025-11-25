@@ -10,8 +10,13 @@ import tkinter as tk
 from tkinter import ttk, messagebox, PhotoImage
 import threading
 import os
+import sys
 import time
 from typing import Optional, List, Callable
+
+# Add parent directory to path to allow importing algorithms module
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from algorithms import backtracking_solve, best_first_solve, hill_climb_solve, cultural_solve
 
 
