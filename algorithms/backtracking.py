@@ -14,9 +14,10 @@ from typing import Optional, List, Callable
 
 
 def solve_n_queens(n: int, visualize_callback: Optional[Callable] = None, 
-                   delay: float = 0.0) -> Optional[List[int]]:
+                   delay: float = 0.0) -> List[List[int]]:
     """
     Solve N-Queens problem using backtracking search.
+    Finds all valid solutions.
     
     Args:
         n: Board size (number of queens)
@@ -24,7 +25,8 @@ def solve_n_queens(n: int, visualize_callback: Optional[Callable] = None,
         delay: Delay in seconds between visualization updates
         
     Returns:
-        Solution as a list where board[col] = row, or None if no solution
+        List of all solutions, where each solution is a list where board[col] = row.
+        Returns empty list if no solution exists.
     """
     # Board representation: board[col] = row (queen position in each column)
     board = [-1] * n
@@ -47,24 +49,27 @@ def solve_n_queens(n: int, visualize_callback: Optional[Callable] = None,
             if delay:
                 time.sleep(delay)
 
-    def backtrack(col: int) -> bool:
+    def backtrack(col: int) -> None:
         """
-        Recursive backtracking function.
+        Recursive backtracking function that collects all solutions.
         
         Args:
             col: Current column to place a queen in
-            
-        Returns:
-            True if a solution was found, False otherwise
         """
         # Base case: all columns filled, solution found
         if col == n:
-            # Visualize final solution
+            # Visualize final solution by showing all queens
             for c in range(n):
                 _call_vis(action="place_confirm", col=c, row=board[c])
+            # Show the complete solution board
             _call_vis(action=None)
+            # Append a copy of the solution
             solutions.append(board.copy())
-            return True
+            # Add a pause to visualize this solution before continuing
+            if delay > 0:
+                time.sleep(delay * 2)  # Slightly longer pause for solution visualization
+            # Continue searching for more solutions (do not return)
+            return
 
         # Try placing queen in each row of current column
         for row in range(n):
@@ -79,9 +84,8 @@ def solve_n_queens(n: int, visualize_callback: Optional[Callable] = None,
             diag2.add(row - col)
             _call_vis(action="place_temp", col=col, row=row)
 
-            # Recursively try next column
-            if backtrack(col + 1):
-                return True  # Solution found, propagate success
+            # Recursively try next column (continue searching for all solutions)
+            backtrack(col + 1)
 
             # Backtrack: remove queen and restore state
             _call_vis(action="remove", col=col, row=row)
@@ -91,8 +95,6 @@ def solve_n_queens(n: int, visualize_callback: Optional[Callable] = None,
             board[col] = -1
             _call_vis(action=None)
 
-        return False  # No valid row found in this column
-
     # Start backtracking from column 0
     backtrack(0)
-    return solutions[0] if solutions else None
+    return solutions

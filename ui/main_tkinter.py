@@ -18,6 +18,7 @@ from typing import Optional, List, Callable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from algorithms import backtracking_solve, best_first_solve, hill_climb_solve, cultural_solve
+from utils.helpers import count_conflicts
 
 
 class NQueensUI:
@@ -54,6 +55,10 @@ class NQueensUI:
         self.is_solving = False  # Track if algorithm is currently running
         self.FIXED_DELAY = 0.02  # Fixed visualization delay in seconds
         
+        # Solution tracking for multiple solutions
+        self.all_solutions: List[List[int]] = []  # Store all found solutions
+        self.current_solution_idx = 0  # Current solution being viewed
+        
         # Try to load queen image (optional)
         self.queen_image: Optional[PhotoImage] = None
         img_path = os.path.join(os.path.dirname(__file__), "..", "assets", "queen.png")
@@ -88,6 +93,22 @@ class NQueensUI:
         self.solve_button = ttk.Button(control_frame, text="Solve", command=self.start)
         self.solve_button.pack(side="left", padx=6)
         ttk.Button(control_frame, text="Clear", command=self.clear_board).pack(side="left")
+        
+        # Solution navigation controls (initially hidden)
+        nav_frame = ttk.Frame(root)
+        # Don't pack initially - will be shown only when multiple solutions are found
+        
+        self.prev_button = ttk.Button(nav_frame, text="◄ Previous", command=self._prev_solution, state="disabled")
+        self.prev_button.pack(side="left", padx=4)
+        
+        self.solution_label = ttk.Label(nav_frame, text="Solution 0 of 0")
+        self.solution_label.pack(side="left", padx=8)
+        
+        self.next_button = ttk.Button(nav_frame, text="Next ►", command=self._next_solution, state="disabled")
+        self.next_button.pack(side="left", padx=4)
+        
+        self.nav_frame = nav_frame
+        # Frame is not packed initially - will be shown when needed
 
         # IMPROVED: Create scrollable frame for canvas to handle overflow
         canvas_frame = ttk.Frame(root)
@@ -263,20 +284,56 @@ class NQueensUI:
                                   font=coord_font, fill="#2c2c2c")
 
         if state:
+            # Check if all queens are placed and if it's a valid solution
+            all_placed = all((v is not None and v != -1) for v in state)
+            is_valid_solution = (all_placed and count_conflicts(state) == 0) if all_placed else False
+            is_confirmed = (action == "place_confirm" or is_valid_solution)
+            
+            # Find conflicting queens (for visualization) - only if not confirmed solution
+            conflicting_queens = set()
+            if not is_confirmed and all_placed:
+                for i in range(n):
+                    if state[i] == -1 or state[i] is None:
+                        continue
+                    for j in range(i + 1, n):
+                        if state[j] == -1 or state[j] is None:
+                            continue
+                        # Check if queens attack each other
+                        if (state[i] == state[j] or  # Same row
+                            abs(state[i] - state[j]) == abs(i - j)):  # Same diagonal
+                            conflicting_queens.add(i)
+                            conflicting_queens.add(j)
+            
             for c_idx, r_idx in enumerate(state):
                 if r_idx == -1 or r_idx is None:
                     continue
                 x_center = board_x0 + c_idx*cell + cell/2
                 y_center = board_y0 + r_idx*cell + cell/2
+                x0 = board_x0 + c_idx*cell
+                y0 = board_y0 + r_idx*cell
+                x1 = x0 + cell
+                y1 = y0 + cell
 
-                # confirmed final
-                if action == "place_confirm" or all((v is not None and v != -1) for v in state):
+                # Confirmed final solution (green queens)
+                if is_confirmed:
                     if self.queen_image:
                         self.canvas.create_image(x_center, y_center, image=self.queen_image)
                     else:
                         self.canvas.create_text(x_center+1, y_center+1, text="♛", font=queen_font, fill="#0b4d0b")
                         self.canvas.create_text(x_center, y_center, text="♛", font=queen_font, fill="#2fbf2f")
+                # Show conflict (X mark) if queen is in conflict
+                elif c_idx in conflicting_queens:
+                    # Draw queen first
+                    square_is_light = ((r_idx + c_idx) % 2 == 0)
+                    fill_color = "#1b1b1b" if square_is_light else "#ffffff"
+                    self.canvas.create_text(x_center+1, y_center+1, text="♛", font=queen_font, fill="#333333")
+                    self.canvas.create_text(x_center, y_center, text="♛", font=queen_font, fill=fill_color)
+                    # Draw X mark over conflicting queen
+                    pad = 12
+                    self.canvas.create_line(x0+pad, y0+pad, x1-pad, y1-pad, width=3, fill="#ff3333")
+                    self.canvas.create_line(x0+pad, y1-pad, x1-pad, y0+pad, width=3, fill="#ff3333")
                 else:
+                    # Normal queen placement (no conflict)
                     square_is_light = ((r_idx + c_idx) % 2 == 0)
                     fill_color = "#1b1b1b" if square_is_light else "#ffffff"
                     self.canvas.create_text(x_center+1, y_center+1, text="♛", font=queen_font, fill="#333333")
@@ -397,14 +454,51 @@ class NQueensUI:
                     seconds = elapsed_time % 60
                     time_str = f"{minutes}m {seconds:.1f}s"
                 
-                if result:
-                    # Format solution for display (limit length for large N)
-                    solution_str = str(result)
-                    if len(solution_str) > 60:
-                        solution_str = solution_str[:57] + "..."
-                    self.status.config(
-                        text=f"✓ Solution found using {alg} (N={n}) in {time_str}: {solution_str}")
+                # Handle multiple solutions (for backtracking) or single solution
+                if isinstance(result, list) and len(result) > 0:
+                    # Check if result is a list of lists (multiple solutions) or single solution
+                    if isinstance(result[0], list):
+                        # Multiple solutions found (backtracking returns List[List[int]])
+                        self.all_solutions = result
+                        self.current_solution_idx = 0
+                        num_solutions = len(result)
+                        
+                        # Show navigation controls
+                        self.nav_frame.pack(padx=8, pady=4, fill="x", before=self.status)
+                        self._update_navigation_buttons()
+                        self._update_solution_label()  # Update label to show correct count
+                        
+                        # Display first solution
+                        self.draw_board(result[0])
+                        
+                        # Format first solution for display
+                        first_solution_str = str(result[0])
+                        if len(first_solution_str) > 60:
+                            first_solution_str = first_solution_str[:57] + "..."
+                        
+                        self.status.config(
+                            text=f"✓ Found {num_solutions} solution(s) using {alg} (N={n}) in {time_str}. "
+                                 f"Solution 1: {first_solution_str} - Use navigation buttons to view all solutions.")
+                    else:
+                        # Single solution found (other algorithms return List[int])
+                        self.all_solutions = [result]
+                        self.current_solution_idx = 0
+                        self.nav_frame.pack_forget()  # Hide navigation for single solution
+                        
+                        # Display the solution
+                        self.draw_board(result)
+                        
+                        # Format solution for display (limit length for large N)
+                        solution_str = str(result)
+                        if len(solution_str) > 60:
+                            solution_str = solution_str[:57] + "..."
+                        self.status.config(
+                            text=f"✓ Solution found using {alg} (N={n}) in {time_str}: {solution_str}")
                 else:
+                    # No solution found
+                    self.all_solutions = []
+                    self.current_solution_idx = 0
+                    self.nav_frame.pack_forget()
                     self.status.config(
                         text=f"✗ {alg} algorithm did not find a solution (N={n}) after {time_str}. "
                              "Try increasing max iterations or using a different algorithm.")
@@ -420,6 +514,56 @@ class NQueensUI:
                 self.solve_button.config(state="normal")
                 self.status.config(text=f"Error: {error_msg}")
             self.root.after(0, show_error)
+    
+    def _prev_solution(self) -> None:
+        """Navigate to previous solution."""
+        if self.all_solutions and self.current_solution_idx > 0:
+            self.current_solution_idx -= 1
+            solution = self.all_solutions[self.current_solution_idx]
+            self.draw_board(solution)
+            self._update_navigation_buttons()
+            self._update_solution_label()
+            self._update_status_with_solution()
+    
+    def _next_solution(self) -> None:
+        """Navigate to next solution."""
+        if self.all_solutions and self.current_solution_idx < len(self.all_solutions) - 1:
+            self.current_solution_idx += 1
+            solution = self.all_solutions[self.current_solution_idx]
+            self.draw_board(solution)
+            self._update_navigation_buttons()
+            self._update_solution_label()
+            self._update_status_with_solution()
+    
+    def _update_status_with_solution(self) -> None:
+        """Update status bar to show current solution position."""
+        if self.all_solutions and len(self.all_solutions) > 1:
+            solution = self.all_solutions[self.current_solution_idx]
+            solution_str = str(solution)
+            if len(solution_str) > 60:
+                solution_str = solution_str[:57] + "..."
+            num_solutions = len(self.all_solutions)
+            self.status.config(
+                text=f"✓ Solution {self.current_solution_idx + 1} of {num_solutions}: {solution_str}")
+    
+    def _update_navigation_buttons(self) -> None:
+        """Update navigation button states based on current solution index."""
+        num_solutions = len(self.all_solutions)
+        if num_solutions <= 1:
+            self.prev_button.config(state="disabled")
+            self.next_button.config(state="disabled")
+        else:
+            self.prev_button.config(state="normal" if self.current_solution_idx > 0 else "disabled")
+            self.next_button.config(state="normal" if self.current_solution_idx < num_solutions - 1 else "disabled")
+    
+    def _update_solution_label(self) -> None:
+        """Update the solution counter label."""
+        num_solutions = len(self.all_solutions)
+        if num_solutions > 0:
+            self.solution_label.config(
+                text=f"Solution {self.current_solution_idx + 1} of {num_solutions}")
+        else:
+            self.solution_label.config(text="Solution 0 of 0")
 
     def clear_board(self) -> None:
         """Clear the board and reset to empty state."""
@@ -429,6 +573,9 @@ class NQueensUI:
             return
         
         n = self.n_var.get()
+        self.all_solutions = []
+        self.current_solution_idx = 0
+        self.nav_frame.pack_forget()  # Hide navigation controls
         self.draw_board([-1] * n)
         self.status.config(text="Board cleared. Ready to solve.")
 
