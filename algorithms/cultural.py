@@ -156,8 +156,10 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
 
     #best 4 individuals
     best_4 = sorted(fitness_cache, key=lambda x: x[1])[:4]
+    
     print("Best 4:", best_4)
     if best_4[0][1] == 0:
+        best_4 = [ind for ind, _ in best_4]
         if visualize_callback:
             visualize_callback(best_4, action="place_confirm")
         return best_4
