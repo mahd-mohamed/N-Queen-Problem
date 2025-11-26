@@ -12,6 +12,12 @@ import time
 from typing import Optional, List, Callable, Dict, Tuple
 from utils.helpers import count_conflicts, random_state
 
+def fitness(state: List[int]) -> int:
+    return count_conflicts(state)
+
+def best_individual(individuals: List[Tuple[List[int], int]]) -> List[int]:
+    return min(individuals, key=lambda x: x[1])
+
 def weighted_choice_from_dict(d: Dict[int, float]) -> int:
     items = list(d.items())
     total = sum(w for _, w in items)
@@ -35,10 +41,10 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
 
     population = [random_state(n) for _ in range(pop_size)]
     # fitness cache: list of tuples (solution, fitness)
-    fitness_cache: List[Tuple[List[int], int]] = [(ind, count_conflicts(ind)) for ind in population]
+    fitness_cache: List[Tuple[List[int], int]] = [(ind, fitness(ind)) for ind in population]
 
     if visualize_callback:
-        best, best_conf = min(fitness_cache, key=lambda x: x[1])
+        best, best_conf = best_individual(fitness_cache)
         visualize_callback(best, action=None)
         if delay:
             time.sleep(delay)
@@ -90,14 +96,14 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
 
     def tournament_select(pop: List[Tuple[List[int], int]], k: int = 3):
         competitors = random.sample(pop, k)
-        return min(competitors, key=lambda x: x[1])[0]
+        return best_individual(competitors)[0]
 
     update_belief_space(fitness_cache)
 
     previous_best = None
     for generation in range(generations):
         # get best via fitness_cache
-        best, best_conf = min(fitness_cache, key=lambda x: x[1])
+        best, best_conf = best_individual(fitness_cache)
 
         if visualize_callback:
             if previous_best is None or best != previous_best:
@@ -105,10 +111,10 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
                 if delay:
                     time.sleep(delay)
 
-        if best_conf == 0:
-            if visualize_callback:
-                visualize_callback(best, action="place_confirm")
-            return best
+        # if best_conf == 0:
+        #     if visualize_callback:
+        #         visualize_callback(best, action="place_confirm")
+        #     return best
 
         new_population: List[List[int]] = []
         # elitism: keep best one
@@ -140,7 +146,7 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
             new_population[-1 - i] = random_state(n)
 
         # rebuild fitness_cache
-        fitness_cache = [(ind, count_conflicts(ind)) for ind in new_population]
+        fitness_cache = [(ind, fitness(ind)) for ind in new_population]
 
         # update belief & situational memory
         update_belief_space(fitness_cache)
@@ -148,10 +154,11 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
         population = [ind for ind, _ in fitness_cache]
         previous_best = best
 
-    # final check
-    best, best_conf = min(fitness_cache, key=lambda x: x[1])
-    if best_conf == 0:
+    #best 4 individuals
+    best_4 = sorted(fitness_cache, key=lambda x: x[1])[:4]
+    print("Best 4:", best_4)
+    if best_4[0][1] == 0:
         if visualize_callback:
-            visualize_callback(best, action="place_confirm")
-        return best
+            visualize_callback(best_4, action="place_confirm")
+        return best_4
     return None
