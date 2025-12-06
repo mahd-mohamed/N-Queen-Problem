@@ -14,6 +14,21 @@ import time
 from typing import Optional, List, Callable
 from utils.helpers import count_conflicts, random_state
 
+def hybrid_heuristic(state: List[int], depth: int) -> int:
+    """
+    Calculate the heuristic value for a given state using:
+        H = conflicts + depth
+
+    Args:
+        state (List[int]): The N-Queens state.
+        depth (int): The move depth (number of steps taken from initial state).
+
+    Returns:
+        int: The heuristic value.
+    """
+    conflicts = count_conflicts(state)
+    return conflicts + depth
+
 
 def best_first_solve(n: int, visualize_callback: Optional[Callable] = None, 
                      delay: float = 0.0, max_iters: int = 20000) -> Optional[List[int]]:
@@ -129,4 +144,4 @@ def best_first_solve(n: int, visualize_callback: Optional[Callable] = None,
 
 
 # Alias for backward compatibility (if needed)
-greedy_solve = best_first_solve
+# greedy_solve = best_first_solve
