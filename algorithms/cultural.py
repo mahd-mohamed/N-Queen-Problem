@@ -161,7 +161,7 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
             plt.legend()
             plt.grid(True)
             plt.show()
-            return None
+            return best
 
         new_population: List[List[int]] = []
         # elitism: keep best one
