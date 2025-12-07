@@ -47,32 +47,13 @@ def generate_Population(population_size: int, state_size: int):
 def get_Population_Fitness( population: List[ List[int] ] ) -> List[ Tuple[ List[int], int ]]:
     return [(ind, fitness(ind)) for ind in population]
 
-def update_belief_space(fitness_cache: List[Tuple[List[int], int]], belief: List[Dict[int, float]], situational_memory: List[List[int]],
-                        n: int,
-                        decay_factor: float = 0.9,
-                        top_fraction: float = 0.2) -> None:
+def update_belief_space(belief: List[Dict[int, float]], n: int, decay_factor: float = 0.9,) -> None:
     # decay (keep floats)
     for col in range(n):
         for row in list(belief[col].keys()):
             belief[col][row] *= decay_factor
             if belief[col][row] < 1:
                 del belief[col][row]
-
-    # rank by fitness (lower is better)
-    ranked = sorted(fitness_cache, key=lambda x: x[1])
-
-    top_k = max(1, int(len(ranked) * top_fraction))
-    for individual, _ in ranked[:top_k]:
-        for col, row in enumerate(individual):
-            belief[col][row] = belief[col].get(row, 0.0) + 1.0
-
-    # update situational memory (keep best few unique)
-    for individual, _ in ranked[:max(1, top_k)]:
-        if individual not in situational_memory:
-            situational_memory.append(individual.copy())
-    # keep memory small
-    if len(situational_memory) > 10:
-        situational_memory[:] = situational_memory[:10]
 
 def apply_cultural_influence(individual: List[int], belief: List[Dict[int, float]], generation: int, generations: int,
                                 n: int) -> List[int]:
@@ -124,11 +105,10 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
     if generations is None:
         generations = max(1000, min(10000, n * 1000))
 
-    generations_fitness = []
-    best_generation = []
-
     
+    population = generate_Population(pop_size, n)
     
+    fitness_cache = get_Population_Fitness(population)
 
     if visualize_callback:
         best, best_conf = best_individual(fitness_cache)
@@ -136,10 +116,7 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
         if delay:
             time.sleep(delay)
 
-    population = generate_Population(pop_size, n)
     # fitness cache: list of tuples (solution, fitness) List[ Tuple[ List[int], int ]]
-    fitness_cache = get_Population_Fitness(population)
-    pop_fitness = sum( f for _,f in fitness_cache)
 
     best_history = []
     avg_history = []
@@ -147,30 +124,21 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
 
     # belief[col] : map row -> float score
     belief: List[Dict[int, float]] = [dict() for _ in range(n)]
-    best_individuals = set()
-    situational_memory = []  # store best 10 states 
 
 
-    update_belief_space(fitness_cache, belief, situational_memory, n)
+    update_belief_space(belief, n)
 
-    prev_pop_fitness = pop_fitness
-    best_generation = None
+    previous_best = None
     for generation in range(1,generations+1):
         # get best via fitness_cache
-        generations_fitness.append((generation, pop_fitness))
-
-        if pop_fitness < prev_pop_fitness:
-            best_generation = fitness_cache
-            prev_pop_fitness = pop_fitness
 
         best, best_rank = best_individual(fitness_cache)
 
         fitness_values = [conf for (_, conf) in fitness_cache]
 
-        if generation % 10 == 0:
-            best_history.append(min(fitness_values))   
-            avg_history.append(sum(fitness_values) / len(fitness_values))
-            worst_history.append(max(fitness_values))
+        best_history.append(min(fitness_values))   
+        avg_history.append(sum(fitness_values) / len(fitness_values))
+        worst_history.append(max(fitness_values))
 
 
         if visualize_callback:
@@ -180,15 +148,24 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
                     time.sleep(delay)
 
         if best_rank == 0:
-            best_individuals.add(tuple(best))
+            visualize_callback(best, action=None)
+            if delay:
+                time.sleep(delay)
+            plt.plot(best_history, label="Best fitness")
+            plt.plot(avg_history, label="Average fitness")
+            plt.plot(worst_history, label="Worst fitness")
+
+            plt.title("Fitness Over Generations for n=" + str(n))
+            plt.xlabel("Generation")
+            plt.ylabel("Conflicts (Lower is better)")
+            plt.legend()
+            plt.grid(True)
+            plt.show()
+            return None
 
         new_population: List[List[int]] = []
         # elitism: keep best one
         new_population.append(best.copy())
-
-        # optionally insert one situational template occasionally
-        if situational_memory and random.random() < 0.1:
-            new_population.append(random.choice(situational_memory).copy())
 
         while len(new_population) < pop_size:
             mail = tournament_select(fitness_cache)
@@ -224,25 +201,18 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
 
         # rebuild fitness_cache
         fitness_cache = get_Population_Fitness(new_population)
-        pop_fitness = sum( f for _,f in fitness_cache)
 
         # update belief & situational memory
-        update_belief_space(fitness_cache, belief, situational_memory, n)
+        update_belief_space(belief, n)
 
 
         population = [ind for ind, _ in fitness_cache]
+        previous_best = best
 
     #best 4 individuals
     print()
     best_4 = sorted(fitness_cache, key=lambda x: x[1])[:4]
     
-    best_generation_fitness = sum(f for _,f in best_generation)
-    # print("generations_fitness", generations_fitness, "and best fitness =", min(generations_fitness, key=lambda x:x[1]))
-    print("average fitness = last generation fitness(",generations_fitness[-1][1],") - best generation fitness(",best_generation_fitness,") = ", generations_fitness[-1][1]-best_generation_fitness)
-    # print("best generation", best_generation)
-    situational_memory = get_Population_Fitness(situational_memory)
-    print("situational memory", situational_memory)
-    print("best individuals", best_individuals)
 
     plt.plot(best_history, label="Best fitness")
     plt.plot(avg_history, label="Average fitness")
