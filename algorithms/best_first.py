@@ -13,6 +13,40 @@ import random
 import time
 from typing import Optional, List, Callable
 from utils.helpers import count_conflicts, random_state
+import matplotlib.pyplot as plt
+import os
+
+def plot_best_first_progress(history, n):
+    """
+    Draw and save the performance graph of Best-First algorithm progress.
+    
+    history: list of tuples (iteration, conflicts, depth, heuristic)
+    save_path: path to save the PNG image
+    """
+
+    iterations = [h[0] for h in history]
+    conflicts  = [h[1] for h in history]
+
+    plt.figure(figsize=(12, 6))
+
+    plt.plot(iterations, conflicts, label="Conflicts", linewidth=2)
+
+    plt.title(f"Best-First Search n={n}")
+    plt.xlabel("Iteration")
+    plt.ylabel("Value")
+    plt.legend()
+    plt.grid(True)
+
+    # Detect script directory safely
+    try:
+        base_dir = os.path.dirname(__file__)
+    except:
+        base_dir = os.getcwd()  # fallback (e.g. Jupyter)
+
+    plot_path = os.path.join(base_dir, "graphs", f"best_first_progress_n{n}.png")
+    plt.tight_layout()
+    plt.savefig(plot_path, dpi=300)
+    plt.close()
 
 def hybrid_heuristic(state: List[int], depth: int) -> int:
     """
@@ -58,11 +92,21 @@ def best_first_solve(n: int, visualize_callback: Optional[Callable] = None,
         if delay:
             time.sleep(delay)
 
+    history = [] 
+
     for iteration in range(max_iters):
+        depth = iteration  # depth = number of steps
+
         cur_conflicts = count_conflicts(state)
-        
+        h_value = hybrid_heuristic(state, depth)
+
+        # Save progress for plotting later
+        history.append((iteration, cur_conflicts, depth, h_value))
+
         # Solution found (zero conflicts)
         if cur_conflicts == 0:
+            # Save fitness plot to file
+            plot_best_first_progress(history, n)
             if visualize_callback:
                 # UNIFIED: Confirm solution with place_confirm effect
                 visualize_callback(state, action="place_confirm")

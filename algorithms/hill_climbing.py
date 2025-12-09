@@ -13,7 +13,39 @@ import random
 import time
 from typing import Optional, List, Callable, Tuple
 from utils.helpers import count_conflicts, random_state
+import matplotlib.pyplot as plt
+import os
 
+def plot_hill_climbing_performance(best_history, avg_history, worst_history, n):
+    """
+    Plot performance of Hill Climbing algorithm.
+    
+    Args:
+        best_history: List of best conflict counts per iteration
+        avg_history: List of average conflict counts per iteration
+        worst_history: List of worst conflict counts per iteration
+        n: board size (N)
+    """
+    plt.figure(figsize=(10, 6))
+    plt.plot(best_history, label="Best fitness", color="green")
+    plt.plot(avg_history, label="Average fitness", color="blue")
+    plt.plot(worst_history, label="Worst fitness", color="red")
+    plt.title(f"Hill Climbing Performance for N={n}")
+    plt.xlabel("Iterations")
+    plt.ylabel("Number of Conflicts")
+    plt.legend()
+    plt.grid(True)
+
+    # Detect script directory safely
+    try:
+        base_dir = os.path.dirname(__file__)
+    except:
+        base_dir = os.getcwd()  # fallback (e.g. Jupyter)
+
+    plot_path = os.path.join(base_dir, "graphs", f"hill_climbing_progress_n{n}.png")
+    plt.tight_layout()
+    plt.savefig(plot_path, dpi=300)
+    plt.close()
 
 def hill_climb_solve(n: int, visualize_callback: Optional[Callable] = None,
                      delay: float = 0.0, max_restarts: int = 100, 
@@ -38,6 +70,11 @@ def hill_climb_solve(n: int, visualize_callback: Optional[Callable] = None,
     Returns:
         Solution as a list where board[col] = row, or None if no solution found
     """
+
+    best_history = []
+    avg_history = []
+    worst_history = []
+
     for restart in range(max_restarts):
         # Initialize with random state
         state = random_state(n)
@@ -55,6 +92,7 @@ def hill_climb_solve(n: int, visualize_callback: Optional[Callable] = None,
                 if visualize_callback:
                     # UNIFIED: Confirm solution with place_confirm effect
                     visualize_callback(state, action="place_confirm")
+                plot_hill_climbing_performance(best_history, avg_history, worst_history, n)
                 return state
 
             # Generate and evaluate all neighbors
@@ -63,6 +101,7 @@ def hill_climb_solve(n: int, visualize_callback: Optional[Callable] = None,
             best_conflicts = cur_conflicts
             best_move: Optional[Tuple[int, int]] = None  # (column, row)
             
+            conflicts_list = []
             for col in range(n):
                 for row in range(n):
                     if row == state[col]:
@@ -72,6 +111,7 @@ def hill_climb_solve(n: int, visualize_callback: Optional[Callable] = None,
                     neighbor = state.copy()
                     neighbor[col] = row
                     neighbor_conflicts = count_conflicts(neighbor)
+                    conflicts_list.append(neighbor_conflicts)
                     
                     # Track best neighbor (steepest ascent)
                     if neighbor_conflicts < best_conflicts:
@@ -79,6 +119,10 @@ def hill_climb_solve(n: int, visualize_callback: Optional[Callable] = None,
                         best_neighbor = neighbor
                         best_move = (col, row)
 
+            if conflicts_list:
+                best_history.append(min(conflicts_list))
+                avg_history.append(sum(conflicts_list) / len(conflicts_list))
+                worst_history.append(max(conflicts_list))
             # Check if we're stuck in local optimum
             if best_neighbor is None:
                 # No better neighbor exists -> restart with new random state

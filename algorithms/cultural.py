@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import random
 import time
 import threading
+import os
 from typing import Optional, List, Callable, Dict, Tuple
 from utils.helpers import count_conflicts, random_state
 
@@ -95,6 +96,32 @@ def smart_mutation(state: List[int], n: int) -> List[int]:
     best = min(candidates, key=lambda x: x[1])[0]
     return best
 
+def draw_graph(best_history, avg_history, worst_history, n):
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(best_history, label="Best fitness")
+    plt.plot(avg_history, label="Average fitness")
+    plt.plot(worst_history, label="Worst fitness")
+
+    plt.title(f"Fitness Over Generations for n={n}")
+    plt.xlabel("Generation")
+    plt.ylabel("Conflicts (Lower is better)")
+    plt.legend()
+    plt.grid(True)
+
+    # Detect script directory safely
+    try:
+        base_dir = os.path.dirname(__file__)
+    except:
+        base_dir = os.getcwd()  # fallback (e.g. Jupyter)
+
+    # Save file path
+    plot_path = os.path.join(base_dir, "graphs", f"cultural_fitness_n{n}.png")
+
+    plt.savefig(plot_path, dpi=120, bbox_inches='tight')
+    plt.close()
+
+    print(f"\nFitness plot saved to: {os.path.abspath(plot_path)}")
 
 def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
                    delay: float = 0.0, random_immigrant_rate: int = 0.05, pop_size: Optional[int] = None,
@@ -152,25 +179,8 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
             visualize_callback(best, action=None)
             if delay:
                 time.sleep(delay)
-            
             # Save fitness plot to file
-            plt.figure(figsize=(10, 6))
-            plt.plot(best_history, label="Best fitness")
-            plt.plot(avg_history, label="Average fitness")
-            plt.plot(worst_history, label="Worst fitness")
-            plt.title(f"Fitness Over Generations for n={n}")
-            plt.xlabel("Generation")
-            plt.ylabel("Conflicts (Lower is better)")
-            plt.legend()
-            plt.grid(True)
-            
-            # Save plot to file
-            import os
-            plot_path = os.path.join(os.path.dirname(__file__), "..", f"cultural_fitness_n{n}.png")
-            plt.savefig(plot_path, dpi=100, bbox_inches='tight')
-            plt.close()
-            print(f"\nFitness plot saved to: {os.path.abspath(plot_path)}")
-            
+            draw_graph(best_history,avg_history,worst_history,n)
             return best
 
         new_population: List[List[int]] = []
@@ -225,22 +235,8 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
     
 
     # Save fitness plot to file
-    plt.figure(figsize=(10, 6))
-    plt.plot(best_history, label="Best fitness")
-    plt.plot(avg_history, label="Average fitness")
-    plt.plot(worst_history, label="Worst fitness")
-    plt.title(f"Fitness Over Generations for n={n}")
-    plt.xlabel("Generation")
-    plt.ylabel("Conflicts (Lower is better)")
-    plt.legend()
-    plt.grid(True)
-    
-    # Save plot to file
-    import os
-    plot_path = os.path.join(os.path.dirname(__file__), "..", f"cultural_fitness_n{n}.png")
-    plt.savefig(plot_path, dpi=100, bbox_inches='tight')
-    plt.close()
-    print(f"\nFitness plot saved to: {os.path.abspath(plot_path)}")
+    draw_graph(best_history,avg_history,worst_history,n)
+
 
     print("Best 4:", best_4)
     if best_4[0][1] == 0:
