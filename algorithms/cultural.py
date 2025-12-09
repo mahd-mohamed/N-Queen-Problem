@@ -7,9 +7,12 @@ Improved Cultural Algorithm for N-Queens Problem.
 - situational memory + random immigrants
 """
 
+import matplotlib
+matplotlib.use('Agg')  # Use non-GUI backend to avoid threading issues
+import matplotlib.pyplot as plt
 import random
 import time
-import matplotlib.pyplot as plt
+import threading
 from typing import Optional, List, Callable, Dict, Tuple
 from utils.helpers import count_conflicts, random_state
 
@@ -124,8 +127,7 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
 
     # belief[col] : map row -> float score
     belief: List[Dict[int, float]] = [dict() for _ in range(n)]
-
-
+    
     update_belief_space(belief, n)
 
     previous_best = None
@@ -140,7 +142,6 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
         avg_history.append(sum(fitness_values) / len(fitness_values))
         worst_history.append(max(fitness_values))
 
-
         if visualize_callback:
             if previous_best is None or best != previous_best:
                 visualize_callback(best, action=None)
@@ -151,16 +152,25 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
             visualize_callback(best, action=None)
             if delay:
                 time.sleep(delay)
+            
+            # Save fitness plot to file
+            plt.figure(figsize=(10, 6))
             plt.plot(best_history, label="Best fitness")
             plt.plot(avg_history, label="Average fitness")
             plt.plot(worst_history, label="Worst fitness")
-
-            plt.title("Fitness Over Generations for n=" + str(n))
+            plt.title(f"Fitness Over Generations for n={n}")
             plt.xlabel("Generation")
             plt.ylabel("Conflicts (Lower is better)")
             plt.legend()
             plt.grid(True)
-            plt.show()
+            
+            # Save plot to file
+            import os
+            plot_path = os.path.join(os.path.dirname(__file__), "..", f"cultural_fitness_n{n}.png")
+            plt.savefig(plot_path, dpi=100, bbox_inches='tight')
+            plt.close()
+            print(f"\nFitness plot saved to: {os.path.abspath(plot_path)}")
+            
             return best
 
         new_population: List[List[int]] = []
@@ -214,16 +224,23 @@ def cultural_solve(n: int, visualize_callback: Optional[Callable] = None,
     best_4 = sorted(fitness_cache, key=lambda x: x[1])[:4]
     
 
+    # Save fitness plot to file
+    plt.figure(figsize=(10, 6))
     plt.plot(best_history, label="Best fitness")
     plt.plot(avg_history, label="Average fitness")
     plt.plot(worst_history, label="Worst fitness")
-
-    plt.title("Fitness Over Generations for n=" + str(n))
+    plt.title(f"Fitness Over Generations for n={n}")
     plt.xlabel("Generation")
     plt.ylabel("Conflicts (Lower is better)")
     plt.legend()
     plt.grid(True)
-    plt.show()
+    
+    # Save plot to file
+    import os
+    plot_path = os.path.join(os.path.dirname(__file__), "..", f"cultural_fitness_n{n}.png")
+    plt.savefig(plot_path, dpi=100, bbox_inches='tight')
+    plt.close()
+    print(f"\nFitness plot saved to: {os.path.abspath(plot_path)}")
 
     print("Best 4:", best_4)
     if best_4[0][1] == 0:
