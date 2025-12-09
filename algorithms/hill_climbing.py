@@ -27,9 +27,9 @@ def plot_hill_climbing_performance(best_history, avg_history, worst_history, n):
         n: board size (N)
     """
     plt.figure(figsize=(10, 6))
-    plt.plot(best_history, label="Best fitness", color="green")
-    plt.plot(avg_history, label="Average fitness", color="blue")
-    plt.plot(worst_history, label="Worst fitness", color="red")
+    plt.plot(best_history, label="Minimum Conflicts", color="green")
+    plt.plot(avg_history, label="Average Conflicts ", color="blue")
+    plt.plot(worst_history, label="Maximum Conflicts", color="red")
     plt.title(f"Hill Climbing Performance for N={n}")
     plt.xlabel("Iterations")
     plt.ylabel("Number of Conflicts")
