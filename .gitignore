@@ -1,0 +1,5 @@
+# Ignore all __pycache__ folders
+**/__pycache__/
+
+# Ignore all images in the graphs folder
+graphs/*.png
